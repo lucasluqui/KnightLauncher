@@ -139,6 +139,11 @@ public class LauncherApp
 
       // Only once every UI is ready.
       initFinished();
+
+      // Other windows can end up above ours while the rest is being set up, so come back on top once done.
+      SwingUtilities.invokeLater(() -> {
+        if (!launcherUI.guiFrame.isActive()) launcherUI.bringToFront();
+      });
     }
   }
 

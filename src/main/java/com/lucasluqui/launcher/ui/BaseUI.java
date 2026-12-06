@@ -170,9 +170,17 @@ public abstract class BaseUI
     returnButton.putClientProperty(FlatClientProperties.STYLE,
       "arc: 999; borderWidth: 0");
     guiFrame.add(returnButton);
+  }
 
-    // Little trick to avoid the window not popping up on boot sometimes.
+  /**
+   * Raises the window above every other one. Or at least attempts to...
+   */
+  public void bringToFront ()
+  {
+    if (!guiFrame.isShowing()) return;
     guiFrame.setAlwaysOnTop(true);
+    guiFrame.toFront();
+    guiFrame.requestFocus();
     guiFrame.setAlwaysOnTop(false);
   }
 
