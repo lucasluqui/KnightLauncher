@@ -14,7 +14,11 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.awt.event.MouseMotionListener;
+import java.awt.event.WindowEvent;
+import java.awt.event.WindowStateListener;
 import java.awt.geom.RoundRectangle2D;
+
+import static com.lucasluqui.launcher.Log.log;
 
 public abstract class BaseUI
 {
@@ -158,7 +162,7 @@ public abstract class BaseUI
       minimizeButton.setBackground(null);
       minimizeButton.setBorder(null);
       titleBar.add(minimizeButton);
-      minimizeButton.addActionListener(e -> guiFrame.setState(Frame.ICONIFIED));
+      minimizeButton.addActionListener(e -> minimize());
     }
 
     returnButton = new JButton(FontIcon.of(FontAwesome.ARROW_LEFT, Scale.px(12), Color.WHITE));
@@ -182,6 +186,46 @@ public abstract class BaseUI
     guiFrame.toFront();
     guiFrame.requestFocus();
     guiFrame.setAlwaysOnTop(false);
+  }
+
+  /**
+   * Minimizes the window on purpose, so {@link #keepUpOnBoot} leaves it alone.
+   */
+  public void minimize ()
+  {
+    minimizedOnPurpose = true;
+    guiFrame.setState(Frame.ICONIFIED);
+  }
+
+  /**
+   * Every now and then the window gets minimized on its own right after showing up on boot, with nothing on our
+   * side asking for it. For a little while, put it back up whenever that happens, unless the user minimized it.
+   *
+   * @param duration For how long to keep it up, in milliseconds.
+   */
+  public void keepUpOnBoot (long duration)
+  {
+    long deadline = System.currentTimeMillis() + duration;
+    guiFrame.addWindowStateListener(new WindowStateListener()
+    {
+      @Override
+      public void windowStateChanged (WindowEvent e)
+      {
+        if (System.currentTimeMillis() > deadline) {
+          guiFrame.removeWindowStateListener(this);
+          return;
+        }
+        if ((e.getNewState() & Frame.ICONIFIED) == 0 || minimizedOnPurpose) return;
+
+        // The trace tells whether it came from the OS (just event dispatching) or something within the launcher.
+        log.warning("Window got minimized on its own during boot, restoring it",
+          "oldState", e.getOldState(), "newState", e.getNewState(), new Throwable("Minimized from"));
+        SwingUtilities.invokeLater(() -> {
+          guiFrame.setState(Frame.NORMAL);
+          bringToFront();
+        });
+      }
+    });
   }
 
   private class BorderPane extends JPanel
@@ -247,4 +291,7 @@ public abstract class BaseUI
   public JButton returnButton;
   protected JButton closeButton;
   protected JButton minimizeButton;
+
+  /** Whether the window was ever minimized through {@link #minimize()}. */
+  private boolean minimizedOnPurpose = false;
 }

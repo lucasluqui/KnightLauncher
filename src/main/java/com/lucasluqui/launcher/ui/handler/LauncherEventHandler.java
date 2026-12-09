@@ -1225,7 +1225,7 @@ public class LauncherEventHandler
         });
         _deiconifyListenerAdded = true;
       }
-      ui.guiFrame.setState(Frame.ICONIFIED);
+      ui.minimize();
     }
 
     pauseBanner();

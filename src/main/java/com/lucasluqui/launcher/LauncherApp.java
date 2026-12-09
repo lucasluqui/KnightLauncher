@@ -134,7 +134,10 @@ public class LauncherApp
       if (gameRunning) launcherUI.eventHandler.blockLaunchUntilGameCloses();
 
       // Up on screen as soon as the main window is ready, the rest gets built while it is.
-      SwingUtilities.invokeLater(launcherUI::switchVisibility);
+      SwingUtilities.invokeLater(() -> {
+        launcherUI.keepUpOnBoot(BOOT_KEEP_UP_DURATION);
+        launcherUI.switchVisibility();
+      });
       initSecondaryUI();
 
       // Only once every UI is ready.
@@ -1122,4 +1125,7 @@ public class LauncherApp
 
   // How long to wait for a previous instance to exit when restarting.
   private static final int INSTANCE_LOCK_TIMEOUT = 5000;
+
+  // For how long after showing up the main window gets put back up if it's minimized on its own.
+  private static final long BOOT_KEEP_UP_DURATION = 10_000;
 }
