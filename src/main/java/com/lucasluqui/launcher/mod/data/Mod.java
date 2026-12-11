@@ -4,6 +4,7 @@ import com.lucasluqui.util.ImageUtil;
 import com.lucasluqui.util.ZipUtil;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.json.JSONParserConfiguration;
 
 import javax.imageio.ImageIO;
 import java.io.IOException;
@@ -110,7 +111,10 @@ public abstract class Mod
 
     try {
       String jsonString = ZipUtil.readFileInsideZip(this.getAbsolutePath(), "mod.json");
-      JSONObject jsonObject = new JSONObject(jsonString).getJSONObject("mod");
+      // Be lenient with duplicate keys (common in hand-written locale blocks), last one wins.
+      // Otherwise a single duplicate discards the whole metadata, including type and locale.
+      JSONObject jsonObject = new JSONObject(jsonString,
+        new JSONParserConfiguration().withOverwriteDuplicateKey(true)).getJSONObject("mod");
       this.setMetadata(jsonObject);
     } catch (IOException e) {
       log.error("Could not parse mod metadata from mod.json file. File probably does not exist", "file", this.fileName, "error", e.getMessage());
