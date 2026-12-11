@@ -10,6 +10,7 @@ import com.lucasluqui.launcher.ModuleManager;
 import com.lucasluqui.launcher.editor.data.Editor;
 import com.lucasluqui.launcher.flamingo.FlamingoManager;
 import com.lucasluqui.launcher.flamingo.data.Server;
+import com.lucasluqui.launcher.setting.Settings;
 import com.lucasluqui.launcher.editor.ui.EditorsUI;
 import com.lucasluqui.launcher.ui.LauncherUI;
 import com.lucasluqui.util.JavaUtil;
@@ -38,6 +39,22 @@ public class EditorsEventHandler
 
   public void startEditor (Editor editor)
   {
+    // With auto-update on, the launcher may be about to restart into a new version, wait for it to settle.
+    if (isAwaitingUpdateCheck()) {
+      Dialog.push(_localeManager.getValue("m.editor_checking_updates_warning"), _localeManager.getValue("t.warning"), JOptionPane.WARNING_MESSAGE);
+      return;
+    }
+
+    // With auto-update off, editors might not match an outdated launcher.
+    // Let the user know before going ahead.
+    if (!Settings.autoUpdate && Settings.isOutdated) {
+      boolean confirm = Dialog.pushWithConfirm(
+        _localeManager.getValue("m.editor_outdated_launcher_warning",
+          new String[]{ _ctx.getApp().getLatestRelease(), BuildConfig.getVersion() }),
+        _localeManager.getValue("t.warning"), JOptionPane.WARNING_MESSAGE);
+      if (!confirm) return;
+    }
+
     this.ui.editorLaunchFakeProgressBar.setMaximum(editor.stallTime);
 
     if (_flamingoManager.getSelectedServer().isOfficial()) {
@@ -286,6 +303,15 @@ public class EditorsEventHandler
     _ctx.getApp().getUI(LauncherUI.class).eventHandler.enterEditorSession(process);
 
     // wip for discord integration.
+  }
+
+  /**
+   * Whether editors must wait for the launcher's update check to finish before they can be started.
+   * Only the case with auto-updates on, as the launcher may restart into a newer version once it's done.
+   */
+  public boolean isAwaitingUpdateCheck ()
+  {
+    return Settings.autoUpdate && !_ctx.getApp().isUpdateCheckFinished();
   }
 
   public void selectedServerChanged ()

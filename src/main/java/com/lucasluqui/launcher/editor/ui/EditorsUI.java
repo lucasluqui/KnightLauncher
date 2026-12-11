@@ -287,12 +287,28 @@ public class EditorsUI extends BaseUI
     updateEditorAvailability();
   }
 
+  /**
+   * Called once the launcher is done checking for updates, unlocking the editors if they were waiting on it.
+   */
+  public void updateCheckFinished ()
+  {
+    updateEditorAvailability();
+  }
+
   private void updateEditorAvailability ()
   {
+    // With auto-update on, the launcher could restart into a new version at any moment until it's done checking.
+    boolean awaitingUpdateCheck = eventHandler.isAwaitingUpdateCheck();
+
     for (int i = 0; i < editorCards.size(); i++) {
-      // Third party servers can only run the editors that have a version for them.
-      boolean available = officialServerSelected || eventHandler.editors.get(i).classNameThirdParty != null;
-      editorCards.get(i).setUnavailableReason(available ? null : _localeManager.getValue("m.editor_official_only"));
+      String reason = null;
+      if (awaitingUpdateCheck) {
+        reason = _localeManager.getValue("m.editor_checking_updates");
+      } else if (!officialServerSelected && eventHandler.editors.get(i).classNameThirdParty == null) {
+        // Third party servers can only run the editors that have a version for them.
+        reason = _localeManager.getValue("m.editor_official_only");
+      }
+      editorCards.get(i).setUnavailableReason(reason);
     }
   }
 

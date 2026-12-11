@@ -799,23 +799,29 @@ public class LauncherApp
 
     if (rawResponseReleases == null) {
       log.error("Received no response from Github. Possible downtime?");
+      finishUpdateCheck();
       return;
     }
 
-    JSONArray jsonReleases = new JSONArray(rawResponseReleases);
     List<Release> releases = new ArrayList<>();
-    for (int i = 0; i < jsonReleases.length() && releases.size() < MAX_RELEASES; i++) {
-      JSONObject jsonRelease = jsonReleases.getJSONObject(i);
-      if (jsonRelease.optBoolean("draft") || jsonRelease.optBoolean("prerelease")) continue;
-      releases.add(new Release(
-        jsonRelease.getString("tag_name"),
-        jsonRelease.optString("published_at", ""),
-        jsonRelease.optString("body", "")
-      ));
+    try {
+      JSONArray jsonReleases = new JSONArray(rawResponseReleases);
+      for (int i = 0; i < jsonReleases.length() && releases.size() < MAX_RELEASES; i++) {
+        JSONObject jsonRelease = jsonReleases.getJSONObject(i);
+        if (jsonRelease.optBoolean("draft") || jsonRelease.optBoolean("prerelease")) continue;
+        releases.add(new Release(
+          jsonRelease.getString("tag_name"),
+          jsonRelease.optString("published_at", ""),
+          jsonRelease.optString("body", "")
+        ));
+      }
+    } catch (Exception e) {
+      log.error("Failed parsing releases from Github", e);
     }
 
     if (releases.isEmpty()) {
       log.error("Received no releases from Github");
+      finishUpdateCheck();
       return;
     }
 
@@ -826,6 +832,16 @@ public class LauncherApp
   }
 
   public void maybeUpdate ()
+  {
+    // Whatever happens below, unless we exit to update, the check is over by the time we return.
+    try {
+      checkForUpdate();
+    } finally {
+      finishUpdateCheck();
+    }
+  }
+
+  private void checkForUpdate ()
   {
     LauncherUI launcherUI = this.getUI(LauncherUI.class);
     String currentVersion = BuildConfig.getVersion();
@@ -864,6 +880,30 @@ public class LauncherApp
       Settings.isOutdated = true;
       SwingUtilities.invokeLater(() -> launcherUI.updateButton.setVisible(true));
     }
+  }
+
+  /**
+   * Marks the launcher update check as done, so anything waiting on it (like editors) can go ahead.
+   */
+  private void finishUpdateCheck ()
+  {
+    if (this._updateCheckFinished) return;
+    this._updateCheckFinished = true;
+    log.info("Launcher update check finished", "outdated", Settings.isOutdated);
+
+    SwingUtilities.invokeLater(() -> {
+      // Only refresh the editors if they were already built, there's no need to build them for this.
+      EditorsUI editorsUI = (EditorsUI) _uiMap.get(EditorsUI.class);
+      if (editorsUI != null) editorsUI.updateCheckFinished();
+    });
+  }
+
+  /**
+   * Whether the launcher already checked for updates this session, either successfully or not.
+   */
+  public boolean isUpdateCheckFinished ()
+  {
+    return this._updateCheckFinished;
   }
 
   public void doUpdate ()
@@ -1097,6 +1137,9 @@ public class LauncherApp
 
 
   protected String _latestRelease = null;
+
+  protected volatile boolean _updateCheckFinished = false;
+
   protected List<Release> _releases = new ArrayList<>();
 
   /**
