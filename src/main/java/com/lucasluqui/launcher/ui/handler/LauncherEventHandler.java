@@ -1160,34 +1160,98 @@ public class LauncherEventHandler
    */
   public void enterEditorSession (Process process)
   {
-    if (!Settings.hideWhileEditorRunning || process == null || !process.isAlive()) return;
+    if (process == null || !process.isAlive()) return;
+
+    // Nobody reads the editor's output, so keep it from piling up. It'd freeze once the pipe fills up.
+    ProcessUtil.discardOutput(process);
+
+    if (!Settings.hideWhileEditorRunning) return;
 
     _editorSessions++;
 
-    // We'll be holding on to the process until it closes, so keep its output from piling up.
-    ProcessUtil.discardOutput(process);
+    ThreadingUtil.startDaemon("EditorWatcher", () -> watchEditor(process.toHandle()));
+  }
 
+  /**
+   * Same as {@link #enterEditorSession(Process)}, for editors started through getdown. Getdown goes away once
+   * it has started the editor, so it's the editor's own process that has to be followed.
+   *
+   * @param getdown The getdown process.
+   * @param editorClass The main class of the editor getdown is starting.
+   */
+  public void enterGetdownEditorSession (Process getdown, String editorClass)
+  {
+    if (getdown == null) return;
+
+    // Nobody reads getdown's output, so keep it from piling up.
+    ProcessUtil.discardOutput(getdown);
+
+    if (!Settings.hideWhileEditorRunning) return;
+
+    _editorSessions++;
+
+    long startedAt = System.currentTimeMillis();
     ThreadingUtil.startDaemon("EditorWatcher", () -> {
+      ProcessHandle editor = null;
       try {
-        waitForEditorWindow(process);
-        if (process.isAlive()) SwingUtilities.invokeLater(this::hideLauncher);
-        process.waitFor();
+        editor = waitForGetdownEditor(getdown, editorClass, startedAt);
       } catch (InterruptedException e) {
         log.error(e);
       }
-      SwingUtilities.invokeLater(this::exitEditorSession);
+      watchEditor(editor);
     });
+  }
+
+  /**
+   * Waits for getdown to start an editor. It might have to update the game first, so there's only a
+   * time limit once getdown itself is gone.
+   *
+   * @return The editor's process, or null if it never showed up.
+   */
+  private ProcessHandle waitForGetdownEditor (Process getdown, String editorClass, long startedAt) throws InterruptedException
+  {
+    long deadline = Long.MAX_VALUE;
+    while (System.currentTimeMillis() < deadline) {
+      if (deadline == Long.MAX_VALUE && !getdown.isAlive()) deadline = System.currentTimeMillis() + EDITOR_WINDOW_TIMEOUT;
+
+      Set<Integer> pids = ProcessUtil.findJavaProcesses(editorClass);
+      if (pids != null) {
+        for (int pid : pids) {
+          ProcessHandle editor = ProcessHandle.of(pid).orElse(null);
+          // Leave out any editors that were already running.
+          if (editor != null && editor.info().startInstant().map(i -> i.toEpochMilli() >= startedAt).orElse(true)) return editor;
+        }
+      }
+      Thread.sleep(GETDOWN_EDITOR_POLL_INTERVAL);
+    }
+    log.warning("Editor never showed up", "class", editorClass);
+    return null;
+  }
+
+  /**
+   * Hides the launcher once the editor shows up and follows it until it closes.
+   */
+  private void watchEditor (ProcessHandle editor)
+  {
+    try {
+      if (editor != null) {
+        waitForEditorWindow(editor);
+        if (editor.isAlive()) SwingUtilities.invokeLater(this::hideLauncher);
+        editor.onExit().join();
+      }
+    } catch (InterruptedException e) {
+      log.error(e);
+    }
+    SwingUtilities.invokeLater(this::exitEditorSession);
   }
 
   /**
    * Waits until the editor has a window up, it closes, or we give up on it. Returns right away if there's
    * no telling when its window shows up.
    */
-  private void waitForEditorWindow (Process process) throws InterruptedException
+  private void waitForEditorWindow (ProcessHandle process) throws InterruptedException
   {
-    long pid = ProcessUtil.getProcessId(process);
-    if (pid == -1) return;
-
+    long pid = process.pid();
     long deadline = System.currentTimeMillis() + EDITOR_WINDOW_TIMEOUT;
     while (process.isAlive() && System.currentTimeMillis() < deadline) {
       Boolean hasWindow = ProcessUtil.hasVisibleWindow(pid);
@@ -1340,10 +1404,14 @@ public class LauncherEventHandler
   // Editors we're hidden away for, only touched from the event dispatch thread.
   private int _editorSessions = 0;
 
+  private boolean _deiconifyListenerAdded = false;
+
   // How often to look for a launched editor's window, and how long to wait for it before hiding anyway.
   private static final int EDITOR_WINDOW_POLL_INTERVAL = 250;
   private static final int EDITOR_WINDOW_TIMEOUT = 30000;
-  private boolean _deiconifyListenerAdded = false;
+
+  // How often to look for an editor getdown is starting. Listing processes is costly, so not too often.
+  private static final int GETDOWN_EDITOR_POLL_INTERVAL = 1000;
 
   // How often to look for the game client after launching, and how long to wait for it before giving up.
   // The wait starts over for as long as getdown is open.

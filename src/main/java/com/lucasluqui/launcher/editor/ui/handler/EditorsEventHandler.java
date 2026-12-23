@@ -21,6 +21,7 @@ import com.lucasluqui.util.ThreadingUtil;
 import javax.swing.*;
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import static com.lucasluqui.launcher.editor.ui.Log.log;
@@ -62,6 +63,7 @@ public class EditorsEventHandler
       if (editor.name.equalsIgnoreCase("editor_scene_legacy")) {
         boolean confirm = Dialog.pushWithConfirm(_localeManager.getValue("m.scene_editor_legacy_warning"), _localeManager.getValue("t.warning"), JOptionPane.WARNING_MESSAGE);
         if (confirm) {
+          checkDiscordClips();
           startEditor(editor.className, editor.arg, false);
         }
         return;
@@ -71,12 +73,14 @@ public class EditorsEventHandler
       if (editor.name.equalsIgnoreCase("editor_crucible")) {
         boolean confirm = Dialog.pushWithConfirm(_localeManager.getValue("m.crucible_editor_warning"), _localeManager.getValue("t.warning"), JOptionPane.WARNING_MESSAGE);
         if (confirm) {
+          checkDiscordClips();
           startCrucibleEditor();
         }
         return;
       }
 
       // Not any of them, move on.
+      checkDiscordClips();
       startEditor(editor.className, editor.arg, false);
     } else {
       // Check if this editor is supported by third parties first.
@@ -86,8 +90,18 @@ public class EditorsEventHandler
       }
 
       // All clear, move on.
+      checkDiscordClips();
       startEditor(editor.classNameThirdParty, editor.arg, true);
     }
+  }
+
+  /**
+   * Lets the user know that Discord Clips can make editors lag, if it is running.
+   */
+  private void checkDiscordClips ()
+  {
+    if (!ProcessUtil.isRunning(DISCORD_CLIPS_PROCESS)) return;
+    Dialog.push(_localeManager.getValue("m.editor_discord_clips_warning"), _localeManager.getValue("t.warning"), JOptionPane.WARNING_MESSAGE);
   }
 
   /**
@@ -198,85 +212,29 @@ public class EditorsEventHandler
     }
   }
 
+  /**
+   * Starts the Crucible Editor with the exact same command the game uses: through getdown, which puts together
+   * the editor's command line itself from getdown.txt and extra.txt.
+   */
   private void startCrucibleEditor ()
   {
     if (!isBooting) {
       isBooting = true;
       ThreadingUtil.start("EditorBoot", this::startedBooting);
 
-      String libSeparator = JavaUtil.getJavaVMCommandLineSeparator();
-      String classpath = "";
       String rootDir = LauncherGlobals.USER_DIR;
-      classpath += rootDir + File.separator + "./code/config.jar" + libSeparator;
-      classpath += rootDir + File.separator + "./code/projectx-config.jar" + libSeparator;
-      classpath += rootDir + File.separator + "./code/projectx-pcode.jar" + libSeparator;
-      classpath += rootDir + File.separator + "./code/lwjgl.jar" + libSeparator;
-      classpath += rootDir + File.separator + "./code/lwjgl-opengl.jar" + libSeparator;
-      classpath += rootDir + File.separator + "./code/lwjgl-openal.jar" + libSeparator;
-      classpath += rootDir + File.separator + "./code/lwjgl-glfw.jar" + libSeparator;
-      classpath += rootDir + File.separator + "./code/lwjgl-jawt.jar" + libSeparator;
-      classpath += rootDir + File.separator + "./code/lwjgl3-awt.jar" + libSeparator;
+      String[] command = {
+        JavaUtil.getGameJVMExePath(),
+        "-jar",
+        rootDir + File.separator + "getdown-pro.jar",
+        rootDir,
+        "crucible-editor"
+      };
 
-      if (SystemUtil.isWindows()) {
-        classpath += rootDir + File.separator + "./code/lwjgl-natives-windows.jar" + libSeparator;
-        classpath += rootDir + File.separator + "./code/lwjgl-opengl-natives-windows.jar" + libSeparator;
-        classpath += rootDir + File.separator + "./code/lwjgl-openal-natives-windows.jar" + libSeparator;
-        classpath += rootDir + File.separator + "./code/lwjgl-glfw-natives-windows.jar" + libSeparator;
-      }
-
-      if (SystemUtil.isMac()) {
-        if (SystemUtil.isARM()) {
-          classpath += rootDir + File.separator + "./code/lwjgl-natives-macos-arm64.jar" + libSeparator;
-          classpath += rootDir + File.separator + "./code/lwjgl-opengl-natives-macos-arm64.jar" + libSeparator;
-          classpath += rootDir + File.separator + "./code/lwjgl-openal-natives-macos-arm64.jar" + libSeparator;
-          classpath += rootDir + File.separator + "./code/lwjgl-glfw-natives-macos-arm64.jar" + libSeparator;
-        } else {
-          classpath += rootDir + File.separator + "./code/lwjgl-natives-macos.jar" + libSeparator;
-          classpath += rootDir + File.separator + "./code/lwjgl-opengl-natives-macos.jar" + libSeparator;
-          classpath += rootDir + File.separator + "./code/lwjgl-openal-natives-macos.jar" + libSeparator;
-          classpath += rootDir + File.separator + "./code/lwjgl-glfw-natives-macos.jar" + libSeparator;
-        }
-      }
-
-      if (SystemUtil.isUnix()) {
-        classpath += rootDir + File.separator + "./code/lwjgl-natives-linux.jar" + libSeparator;
-        classpath += rootDir + File.separator + "./code/lwjgl-opengl-natives-linux.jar" + libSeparator;
-        classpath += rootDir + File.separator + "./code/lwjgl-openal-natives-linux.jar" + libSeparator;
-        classpath += rootDir + File.separator + "./code/lwjgl-glfw-natives-linux.jar" + libSeparator;
-      }
-
-      // Just in case?
-      classpath += rootDir + File.separator + "./code/jshortcut.jar" + libSeparator;
-      classpath += rootDir + File.separator + "./code/commons-beanutils.jar" + libSeparator;
-      classpath += rootDir + File.separator + "./code/commons-digester.jar" + libSeparator;
-      classpath += rootDir + File.separator + "./code/commons-logging.jar";
-
-      List<String> editorCmdLine = new ArrayList<>();
-      editorCmdLine.add(JavaUtil.getGameJVMExePath());
-      editorCmdLine.add("-classpath");
-      editorCmdLine.add(classpath);
-      editorCmdLine.add("-Xms2G");
-      editorCmdLine.add("-Xmx2G");
-      editorCmdLine.add("-Dcom.threerings.getdown=false");
-      editorCmdLine.add("-Dorg.lwjgl.util.NoChecks=true");
-      editorCmdLine.add("-Dsun.java2d.d3d=false");
-      editorCmdLine.add("-XX:-CreateCoredumpOnCrash");
-      editorCmdLine.add("-XX:+SuppressFatalErrorMessage");
-      editorCmdLine.add("--add-opens=java.base/java.lang=ALL-UNNAMED");
-      editorCmdLine.add("--add-opens=java.base/java.util=ALL-UNNAMED");
-      editorCmdLine.add("--enable-native-access=ALL-UNNAMED");
-      if (SystemUtil.isUnix()) {
-        // LWJGL picks EGL on Wayland sessions, but AWT still runs on XWayland and AWTGLCanvas needs GLX
-        editorCmdLine.add("-Dorg.lwjgl.opengl.contextAPI=native");
-      }
-      editorCmdLine.add("-Dappdir=" + rootDir + File.separator + ".");
-      editorCmdLine.add("-Dresource_dir=" + rootDir + File.separator + "./rsrc");
-      editorCmdLine.add("-Dcrucible.dir=../crucible");
-      editorCmdLine.add("-Djava.library.path=" + rootDir + File.separator + "./native");
-      editorCmdLine.add("com.threerings.projectx.tools.CrucibleSceneEditor");
-
-      Process process = ProcessUtil.runFromDirectory(editorCmdLine.toArray(new String[0]), rootDir, true);
-      initEditorTask(process);
+      // The game sets this one too, it keeps the Steam overlay from drawing over the editor.
+      Process getdown = ProcessUtil.runFromDirectory(command, rootDir, true,
+        Collections.singletonMap("SteamNoOverlayUIDrawing", "1"));
+      _ctx.getApp().getUI(LauncherUI.class).eventHandler.enterGetdownEditorSession(getdown, CRUCIBLE_EDITOR_CLASS);
     }
   }
 
@@ -338,4 +296,10 @@ public class EditorsEventHandler
 
   public boolean isBooting = false;
   public boolean spiralviewExtracted = false;
+
+  /** Discord Clips hooks into the editors and can bring their frame rate down to a crawl. */
+  private static final String DISCORD_CLIPS_PROCESS = "discord_clips";
+
+  /** Crucible Editor's entry point. */
+  private static final String CRUCIBLE_EDITOR_CLASS = "com.threerings.projectx.tools.CrucibleSceneEditor";
 }
