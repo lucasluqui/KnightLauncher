@@ -1,6 +1,7 @@
 package com.lucasluqui.launcher.ui;
 
 import com.lucasluqui.swing.FontIcon;
+import com.lucasluqui.swing.MacWindowButton;
 import com.lucasluqui.swing.Scale;
 import com.formdev.flatlaf.FlatClientProperties;
 import com.lucasluqui.launcher.CustomColors;
@@ -14,6 +15,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.awt.event.MouseMotionListener;
+import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.event.WindowStateListener;
 import java.awt.geom.RoundRectangle2D;
@@ -104,64 +106,11 @@ public abstract class BaseUI
       });
       titleBar.setLayout(null);
 
-      final int BUTTON_WIDTH = 35;
-      final int BUTTON_HEIGHT = 35;
-
-      Icon closeIcon = FontIcon.of(FontAwesome.TIMES, Scale.px(17), ColorUtil.getForegroundColor());
-      closeButton = new JButton(closeIcon);
-
       if (SystemUtil.isMac()) {
-        closeButton.setBounds(Scale.rect(0, 0, BUTTON_WIDTH, BUTTON_HEIGHT));
+        composeMacButtons();
       } else {
-        closeButton.setBounds(Scale.rect(width - BUTTON_WIDTH, 0, BUTTON_WIDTH, BUTTON_HEIGHT));
+        composeButtons();
       }
-
-      closeButton.setToolTipText("{SET}");
-      closeButton.setFocusPainted(false);
-      closeButton.setFocusable(false);
-      closeButton.setBackground(null);
-      closeButton.setBorder(null);
-      titleBar.add(closeButton);
-
-      closeButton.addMouseListener(new MouseListener()
-      {
-        @Override
-        public void mouseClicked (MouseEvent e) {}
-
-        @Override
-        public void mousePressed (MouseEvent e) {}
-
-        @Override
-        public void mouseReleased (MouseEvent e) {}
-
-        @Override
-        public void mouseEntered (MouseEvent e)
-        {
-          closeButton.setBackground(CustomColors.LIGHT_RED);
-        }
-
-        @Override
-        public void mouseExited (MouseEvent e)
-        {
-          closeButton.setBackground(null);
-        }
-      });
-
-      Icon minimizeIcon = FontIcon.of(FontAwesome.WINDOW_MINIMIZE, Scale.px(12), ColorUtil.getForegroundColor());
-      minimizeButton = new JButton(minimizeIcon);
-
-      if (SystemUtil.isMac()) {
-        minimizeButton.setBounds(Scale.rect(BUTTON_WIDTH, -7, BUTTON_WIDTH, BUTTON_HEIGHT + 7));
-      } else {
-        minimizeButton.setBounds(Scale.rect(width - BUTTON_WIDTH * 2, -7, BUTTON_WIDTH, BUTTON_HEIGHT + 7));
-      }
-
-      minimizeButton.setToolTipText("{SET}");
-      minimizeButton.setFocusPainted(false);
-      minimizeButton.setFocusable(false);
-      minimizeButton.setBackground(null);
-      minimizeButton.setBorder(null);
-      titleBar.add(minimizeButton);
       minimizeButton.addActionListener(e -> minimize());
     }
 
@@ -174,6 +123,106 @@ public abstract class BaseUI
     returnButton.putClientProperty(FlatClientProperties.STYLE,
       "arc: 999; borderWidth: 0");
     guiFrame.add(returnButton);
+  }
+
+  private void composeButtons ()
+  {
+    final int BUTTON_WIDTH = 35;
+    final int BUTTON_HEIGHT = 35;
+
+    Icon closeIcon = FontIcon.of(FontAwesome.TIMES, Scale.px(17), ColorUtil.getForegroundColor());
+    closeButton = new JButton(closeIcon);
+
+    closeButton.setBounds(Scale.rect(width - BUTTON_WIDTH, 0, BUTTON_WIDTH, BUTTON_HEIGHT));
+    closeButton.setToolTipText("{SET}");
+    closeButton.setFocusPainted(false);
+    closeButton.setFocusable(false);
+    closeButton.setBackground(null);
+    closeButton.setBorder(null);
+    titleBar.add(closeButton);
+
+    closeButton.addMouseListener(new MouseListener()
+    {
+      @Override
+      public void mouseClicked (MouseEvent e) {}
+
+      @Override
+      public void mousePressed (MouseEvent e) {}
+
+      @Override
+      public void mouseReleased (MouseEvent e) {}
+
+      @Override
+      public void mouseEntered (MouseEvent e)
+      {
+        closeButton.setBackground(CustomColors.LIGHT_RED);
+      }
+
+      @Override
+      public void mouseExited (MouseEvent e)
+      {
+        closeButton.setBackground(null);
+      }
+    });
+
+    Icon minimizeIcon = FontIcon.of(FontAwesome.WINDOW_MINIMIZE, Scale.px(12), ColorUtil.getForegroundColor());
+    minimizeButton = new JButton(minimizeIcon);
+
+    minimizeButton.setBounds(Scale.rect(width - BUTTON_WIDTH * 2, -7, BUTTON_WIDTH, BUTTON_HEIGHT + 7));
+    minimizeButton.setToolTipText("{SET}");
+    minimizeButton.setFocusPainted(false);
+    minimizeButton.setFocusable(false);
+    minimizeButton.setBackground(null);
+    minimizeButton.setBorder(null);
+    titleBar.add(minimizeButton);
+  }
+
+  /**
+   * macOS-specific window buttons.
+   */
+  private void composeMacButtons ()
+  {
+    MacWindowButton close = new MacWindowButton(MacWindowButton.Type.CLOSE);
+    MacWindowButton minimize = new MacWindowButton(MacWindowButton.Type.MINIMIZE);
+    MacWindowButton zoom = new MacWindowButton(MacWindowButton.Type.ZOOM);
+    MacWindowButton.group(close, minimize, zoom);
+
+    // Side by side, so that moving the mouse from one to the other doesn't leave the group.
+    close.setBounds(Scale.rect(8, 8, 20, 19));
+    minimize.setBounds(Scale.rect(28, 8, 20, 19));
+    zoom.setBounds(Scale.rect(48, 8, 20, 19));
+
+    for (JButton button : new JButton[]{close, minimize, zoom}) {
+      button.setFocusPainted(false);
+      button.setFocusable(false);
+      button.setBorder(null);
+      titleBar.add(button);
+    }
+
+    close.setToolTipText("{SET}");
+    minimize.setToolTipText("{SET}");
+
+    // Our windows can't be resized. macOS still shows the button on those, grayed out.
+    zoom.setEnabled(false);
+
+    // They're grayed out while the window is inactive.
+    guiFrame.addWindowListener(new WindowAdapter()
+    {
+      @Override
+      public void windowActivated (WindowEvent e)
+      {
+        titleBar.repaint();
+      }
+
+      @Override
+      public void windowDeactivated (WindowEvent e)
+      {
+        titleBar.repaint();
+      }
+    });
+
+    closeButton = close;
+    minimizeButton = minimize;
   }
 
   /**
