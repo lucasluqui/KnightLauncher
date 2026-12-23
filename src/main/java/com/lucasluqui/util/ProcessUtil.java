@@ -10,6 +10,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -51,12 +52,22 @@ public class ProcessUtil
    */
   public static Process runFromDirectory (String[] command, String workDir, boolean keepAlive)
   {
+    return runFromDirectory(command, workDir, keepAlive, Collections.emptyMap());
+  }
+
+  /**
+   * @param extraEnv Environment variables to set for this process only.
+   * @return The started process, or null if it failed to start or wasn't kept alive.
+   */
+  public static Process runFromDirectory (String[] command, String workDir, boolean keepAlive, Map<String, String> extraEnv)
+  {
     ProcessBuilder pb = new ProcessBuilder(command);
     pb.directory(new File(workDir));
 
     // Get rid of _JAVA_OPTIONS, usually just contains garbage.
     pb.environment().remove("_JAVA_OPTIONS");
     pb.environment().putAll(SystemUtil.getEnvOverrides());
+    pb.environment().putAll(extraEnv);
 
     log.debug("Running process command from directory",
       "directory", workDir,
@@ -126,18 +137,16 @@ public class ProcessUtil
   }
 
   /**
-   * Gets the ID of a process we started.
+   * Checks whether there's any process running from an executable with the given name.
    *
-   * @return The process ID, or -1 if it couldn't be found out.
+   * @param name The executable's name, without its extension.
    */
-  public static long getProcessId (Process process)
+  public static boolean isRunning (String name)
   {
-    try {
-      return process.pid();
-    } catch (UnsupportedOperationException e) {
-      log.error("Failed to get process id", e);
-      return -1;
-    }
+    return ProcessHandle.allProcesses()
+      .map(process -> process.info().command().orElse(""))
+      .map(command -> new File(command).getName())
+      .anyMatch(file -> file.equalsIgnoreCase(name) || file.equalsIgnoreCase(name + ".exe"));
   }
 
   /**
